@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>棒人間 4コマメーカー</title>
+<script src="./assets-data.js"></script>
+<script src="./localforage.min.js"></script>
+<script src="./three.min.js"></script>
+<script src="./GLTFLoader.js"></script>
+<style>
+  :root {
+    --panel-w: 400px;
+    --panel-h: 225px;
+    --bg: #f5f5f5;
+    --accent: #2563eb;
+    --border: #333;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    background: var(--bg);
+    color: #222;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    background: #1e293b;
+    color: white;
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 1.1rem; font-weight: 600; margin-right: 12px; }
+  header button, header label {
+    background: #334155;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  header button:hover, header label:hover { background: #475569; }
+  header button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  header button:disabled:hover { background: #334155; }
+  header button.primary { background: var(--accent); }
+  header button.primary:hover { background: #1d4ed8; }
+  header input[type="file"] { display: none; }
+
+  .main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  .gallery {
+    width: 220px;
+    background: #fff;
+    border-right: 1px solid #ddd;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .gallery-tabs {
+    display: flex;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .gallery-tabs button {
+    flex: 1;
+    padding: 10px 8px;
+    border: none;
+    background: #f1f5f9;
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: #64748b;
+  }
+  .gallery-tabs button.active {
+    background: #fff;
+    color: #2563eb;
+    font-weight: 600;
+    border-bottom: 2px solid #2563eb;
+  }
+  .gallery-grid {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    align-content: start;
+  }
+  .gallery-grid.hidden { display: none; }
+  #galleryPng { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #galleryPng img { width: 100%; height: 100%; }
+  .gallery-item {
+    aspect-ratio: 1;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    cursor: pointer;
+    background: #fafafa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    transition: border-color 0.15s;
+  }
+  .gallery-item:hover { border-color: var(--accent); background: #eff6ff; }
+  .gallery-item img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  .editor {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: #e2e8f0;
+  }
+  .strip-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px;
+    background: #f8fafc;
+    border-bottom: 1px solid #cbd5e1;
+    font-size: 0.8rem;
+    color: #475569;
+  }
+  .strip-tools button, .strip-tools select {
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    background: white;
+    color: #334155;
+    padding: 5px 9px;
+    font: inherit;
+    cursor: pointer;
+  }
+  #btnAddStrip {
+    color: var(--accent);
+    border-color: #93c5fd;
+    font-weight: 600;
+  }
+  #btnAddStrip:hover { background: #eff6ff; }
+  #btnRemoveStrip:not(:disabled):hover { color: #b91c1c; border-color: #ef4444; }
+  #btnRemoveStrip:disabled { opacity: 0.5; cursor: not-allowed; }
+  #pngDownloads:empty { display: none; }
+  #pngDownloads {
+    background: #eff6ff;
+    max-height: 110px;
+    overflow: auto;
+  }
+  #pngDownloads button:hover { border-color: var(--accent); }
+  .stage-wrap {
+    flex: 1;
+    overflow: auto;
+    scroll-padding: 20px;
+  }
+  #stage {
+    display: flex;
+    gap: 20px;
+    width: max-content;
+    margin: 0 auto;
+    padding: 20px;
+  }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    background: white;
+  }
+  .panel {
+    width: var(--panel-w);
+    height: var(--panel-h);
+    border: 3px solid var(--border);
+    border-bottom-width: 1.5px;
+    position: relative;
+    background: white;
+    overflow: hidden;
+    cursor: default;
+  }
+  .panel:last-child { border-bottom-width: 3px; }
+  .panel.selected {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+    z-index: 2;
+  }
+  .panel-label {
+    position: absolute;
+    top: 4px;
+    left: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #475569;
+    background: rgba(255, 255, 255, 0.85);
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    pointer-events: auto;
+    cursor: pointer;
+    z-index: 101;
+    user-select: none;
+  }
+  .panel-label:hover {
+    background: var(--accent);
+    color: #fff;
+  }
+  .panel-clone-btn {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #475569;
+    background: rgba(255, 255, 255, 0.88);
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+    z-index: 101;
+    user-select: none;
+  }
+  .panel-clone-btn:hover {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .panel-caption {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.35;
+    color: #111;
+    text-align: center;
+    white-space: pre-wrap;
+    word-break: break-word;
+    pointer-events: auto;
+    cursor: pointer;
+    z-index: 100;
+    border-radius: 4px;
+    padding: 1px 3px;
+    transition: background-color 0.15s, outline 0.15s;
+  }
+  .panel-caption:hover {
+    outline: 1.5px dashed var(--accent, #2563eb);
+    outline-offset: 1px;
+    background: rgba(37, 99, 235, 0.08);
+  }
+  .panel-caption.top {
+    top: 6px;
+  }
+  .panel-caption.bottom {
+    bottom: 6px;
+  }
+
+  .stickman, .manpu, .custom-img, .model-3d {
+    position: absolute;
+    cursor: move;
+    user-select: none;
+    transform-origin: center center;
+  }
+  .model-3d { z-index: 0; }
+  .stickman { z-index: 2; }
+  .custom-img { z-index: 3; }
+  .manpu { z-index: 5; }
+  .stickman img, .manpu img, .custom-img img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    image-rendering: auto;
+    -ms-interpolation-mode: bicubic;
+  }
+  .stickman.selected, .manpu.selected, .custom-img.selected, .model-3d.selected {
+    outline: 2px dashed var(--accent);
+    outline-offset: 2px;
+  }
+
+  
+  .model-3d {
+    overflow: visible;
+    touch-action: none;
+  }
+  .model-3d canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .model-3d .resize-handle {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 12px;
+    height: 12px;
+    background: var(--accent);
+    border: 2px solid white;
+    border-radius: 50%;
+    cursor: se-resize;
+    display: none;
+    z-index: 10;
+  }
+  .model-3d.selected .resize-handle {
+    display: block;
+  }
+  .model-3d-badge {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    background: rgba(30, 41, 59, 0.75);
+    color: white;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 2;
+  }
+  .model-3d:hover .model-3d-badge, .model-3d.selected .model-3d-badge {
+    opacity: 1;
+  }
+
+  .bubble {
+    position: absolute;
+    min-width: 40px;
+    min-height: 40px;
+    background: white;
+    border: 2px solid #222;
+    border-radius: 12px;
+    padding: 8px 10px;
+    cursor: move;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .bubble.selected {
+    outline: 2px dashed var(--accent);
+    outline-offset: 2px;
+  }
+  .bubble .bubble-text {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    font-size: var(--font-size, 14px);
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    max-height: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    pointer-events: none;
+    box-sizing: border-box;
+  }
+
+
+
+
+  .bubble .tail {
+    position: absolute;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .bubble .tail.tail-bottom {
+    bottom: -14px;
+    left: var(--tail-pos, 50%);
+    transform: translateX(-50%);
+    border-width: 14px 8px 0 8px;
+    border-color: #222 transparent transparent transparent;
+  }
+  .bubble .tail.tail-bottom::after {
+    content: "";
+    position: absolute;
+    top: -16px;
+    left: -6px;
+    border-style: solid;
+    border-width: 12px 6px 0 6px;
+    border-color: #fff transparent transparent transparent;
+  }
+  .bubble .tail.tail-top {
+    top: -14px;
+    left: var(--tail-pos, 50%);
+    transform: translateX(-50%);
+    border-width: 0 8px 14px 8px;
+    border-color: transparent transparent #222 transparent;
+  }
+  .bubble .tail.tail-top::after {
+    content: "";
+    position: absolute;
+    bottom: -16px;
+    left: -6px;
+    border-style: solid;
+    border-width: 0 6px 12px 6px;
+    border-color: transparent transparent #fff transparent;
+  }
+  .bubble .tail.tail-left {
+    left: -14px;
+    top: var(--tail-pos, 50%);
+    transform: translateY(-50%);
+    border-width: 8px 14px 8px 0;
+    border-color: transparent #222 transparent transparent;
+  }
+  .bubble .tail.tail-left::after {
+    content: "";
+    position: absolute;
+    right: -16px;
+    top: -6px;
+    border-style: solid;
+    border-width: 6px 12px 6px 0;
+    border-color: transparent #fff transparent transparent;
+  }
+  .bubble .tail.tail-right {
+    right: -14px;
+    top: var(--tail-pos, 50%);
+    transform: translateY(-50%);
+    border-width: 8px 0 8px 14px;
+    border-color: transparent transparent transparent #222;
+  }
+  .bubble .tail.tail-right::after {
+    content: "";
+    position: absolute;
+    left: -16px;
+    top: -6px;
+    border-style: solid;
+    border-width: 6px 0 6px 12px;
+    border-color: transparent transparent transparent #fff;
+  }
+  .bubble .tail-handle {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    background: var(--accent);
+    border: 2px solid #fff;
+    border-radius: 50%;
+    z-index: 25;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .bubble .tail-handle.handle-bottom {
+    bottom: -22px;
+    left: var(--tail-pos, 50%);
+    transform: translateX(-50%);
+    cursor: ew-resize;
+  }
+  .bubble .tail-handle.handle-top {
+    top: -22px;
+    left: var(--tail-pos, 50%);
+    transform: translateX(-50%);
+    cursor: ew-resize;
+  }
+  .bubble .tail-handle.handle-left {
+    left: -22px;
+    top: var(--tail-pos, 50%);
+    transform: translateY(-50%);
+    cursor: ns-resize;
+  }
+  .bubble .tail-handle.handle-right {
+    right: -22px;
+    top: var(--tail-pos, 50%);
+    transform: translateY(-50%);
+    cursor: ns-resize;
+  }
+  .bubble:not(.selected) .tail-handle {
+    display: none;
+  }
+
+  .props {
+    width: 240px;
+    background: #fff;
+    border-left: 1px solid #ddd;
+    padding: 12px;
+    overflow-y: auto;
+    flex-shrink: 0;
+    font-size: 0.85rem;
+  }
+  .props h2 {
+    font-size: 0.9rem;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .props .section { margin-bottom: 16px; }
+  .props label {
+    display: block;
+    margin-bottom: 4px;
+    color: #64748b;
+    font-size: 0.75rem;
+  }
+  .props input[type="range"],
+  .props input[type="text"],
+  .props textarea {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+  .props textarea {
+    height: 100px;
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+    resize: vertical;
+    font-size: 14px;
+    padding: 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+  }
+  .props button {
+    width: 100%;
+    padding: 8px;
+    margin-top: 4px;
+    background: #ef4444;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .props button:hover { background: #dc2626; }
+  .props button.btn-flip {
+    background: #334155;
+    margin: 8px 0 4px 0;
+  }
+  .props button.btn-flip:hover {
+    background: #475569;
+  }
+  .props button.btn-flip.active {
+    background: #2563eb;
+  }
+  .props button.btn-flip.active:hover {
+    background: #1d4ed8;
+  }
+  .props .btn-caption {
+    width: auto;
+    padding: 5px 10px;
+    margin: 0;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+  .props .btn-caption:hover { background: #1d4ed8; }
+  .props button.btn-clone-panel {
+    background: #334155;
+    color: #fff;
+    margin: 0 0 10px 0;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .props button.btn-clone-panel:hover { background: #475569; }
+  .props button.btn-clone-panel:disabled {
+    background: #cbd5e1;
+    color: #64748b;
+    cursor: not-allowed;
+  }
+  .props .hint {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    margin-top: 12px;
+    line-height: 1.4;
+  }
+  .save-panel {
+    border-top: 1px solid #e2e8f0;
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  .save-panel h3 {
+    font-size: 0.85rem;
+    margin: 0 0 8px;
+  }
+  .save-list {
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .save-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 0.75rem;
+  }
+  .save-item .save-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    cursor: pointer;
+  }
+  .save-item .save-meta:hover { color: var(--accent); }
+  .save-item .save-date {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .save-item .save-note {
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .save-item button.del {
+    width: auto !important;
+    flex: 0 0 auto;
+    margin-top: 0 !important;
+    background: #ef4444;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    padding: 4px 10px;
+    cursor: pointer;
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+  .save-item button.del:hover { background: #dc2626; }
+  .save-item .save-toast {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.72rem;
+  }
+  .save-item.confirming {
+    flex-wrap: wrap;
+    background: #fff7ed;
+    border-color: #fdba74;
+  }
+  .save-item.confirming .save-meta,
+  .save-item.confirming button.del {
+    display: none;
+  }
+  .save-item.confirming .save-toast {
+    display: flex;
+  }
+  .save-toast .toast-msg {
+    color: #9a3412;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .save-toast .toast-actions {
+    display: flex;
+    gap: 6px;
+  }
+  .save-toast .toast-actions button {
+    width: auto !important;
+    margin-top: 0 !important;
+    flex: 1;
+    padding: 5px 8px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.72rem;
+    color: #fff;
+  }
+  .save-toast .toast-actions .ok {
+    background: #2563eb;
+  }
+  .save-toast .toast-actions .ok:hover { background: #1d4ed8; }
+  .save-toast .toast-actions .ok.danger {
+    background: #ef4444;
+  }
+  .save-toast .toast-actions .ok.danger:hover { background: #dc2626; }
+  .save-toast .toast-actions .cancel {
+    background: #64748b;
+  }
+  .save-toast .toast-actions .cancel:hover { background: #475569; }
+  .save-empty {
+    color: #94a3b8;
+    font-size: 0.75rem;
+    text-align: center;
+    padding: 8px;
+  }
+  .empty-state {
+    color: #94a3b8;
+    font-size: 0.85rem;
+    text-align: center;
+    margin-top: 40px;
+  }
+
+  .panel-save-controls {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .panel-save-controls input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+    padding: 5px 7px;
+    font-size: 0.75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+  }
+  .panel-save-controls button {
+    width: auto !important;
+    margin-top: 0 !important;
+    padding: 5px 8px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    background: #059669;
+    color: #fff;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .panel-save-controls button:hover {
+    background: #047857;
+  }
+  .panel-save-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .panel-save-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-save-item.confirming .panel-save-head,
+  .panel-save-item.confirming .panel-save-targets {
+    display: none;
+  }
+  .panel-save-targets {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .panel-save-targets .targets-label {
+    font-size: 0.7rem;
+    color: #64748b;
+    margin-right: 2px;
+  }
+  .panel-save-targets .panel-target-btn {
+    width: auto !important;
+    flex: 1;
+    margin-top: 0 !important;
+    padding: 3px 0;
+    font-size: 0.7rem;
+    font-weight: 600;
+    background: #e2e8f0;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+  }
+  .panel-save-targets .panel-target-btn:hover {
+    background: #2563eb;
+    color: #fff;
+    border-color: #2563eb;
+  }
+  .props .panel-action-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .props .panel-action-row button {
+    flex: 1;
+    margin: 0;
+  }
+  .props button.btn-save-panel-side {
+    background: #059669;
+    color: #fff;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .props button.btn-save-panel-side:hover {
+    background: #047857;
+  }
+  .bubble .resize-handle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+    right: -6px;
+    bottom: -6px;
+    cursor: nwse-resize;
+    z-index: 20;
+  }
+  .bubble:not(.selected) .resize-handle {
+    display: none;
+  }
+  .stickman, .bubble {
+    will-change: left, top, width, height;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>棒人間 4コマメーカー</h1>
+  <button class="primary" id="btnAddBubble">吹き出し追加</button>
+  <button id="btnEditCaption" title="アクティブなコマのキャプション編集を表示">キャプション編集</button>
+  <button id="btnClonePrevPanel" title="1つ上のコマを現在のコマにクローン" disabled>上のコマをクローン</button>
+  <label for="importImage" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:0.85rem">画像取り込み</label>
+  <input type="file" id="importImage" accept="image/*" multiple>
+  <label for="importGlb" style="background:#334155;color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:0.85rem">3D取り込み</label>
+  <input type="file" id="importGlb" accept=".glb,.gltf" multiple>
+  <button class="primary" id="btnSaveList" style="background:#059669" title="すべての編集枠を1セットで保存">セーブ</button>
+  <button id="btnSave">JSONダウンロード</button>
+  <label for="loadFile">JSON読込</label>
+  <input type="file" id="loadFile" accept=".json">
+  <button id="btnExport" title="4コマ枠ごとに1枚ずつPNGを保存">PNG書き出し</button>
+  <select id="singlePanelAspectRatio" title="1コマPNG書き出しのアスペクト比" style="background:#334155;color:#fff;border:none;padding:6px 8px;border-radius:6px;font-size:0.85rem;cursor:pointer;">
+    <option value="1:1">1:1</option>
+    <option value="4:3">4:3</option>
+    <option value="3:4">3:4</option>
+    <option value="16:9">16:9</option>
+    <option value="9:16">9:16</option>
+    <option value="4:5">4:5</option>
+    <option value="original">元の比率</option>
+  </select>
+  <button id="btnExportSinglePanel" title="選択中のコマを指定アスペクト比でPNG書き出し">1コマPNG書き出し</button>
+  <button id="btnExportJson">文字列JSON書き出し</button>
+  <button id="btnExportKomawari" title="すべての編集枠を1つのJSONにまとめる">komawari用JSONを書き出す</button>
+  <button id="btnClear">全クリア</button>
+  <span style="margin-left:auto;font-size:0.75rem;opacity:0.7" id="status"></span>
+</header>
+
+<div class="main">
+  <aside class="gallery">
+    <div class="gallery-tabs">
+      <button type="button" class="active" data-tab="stickmen">棒人間</button>
+      <button type="button" data-tab="manpu">漫符</button>
+      <button type="button" data-tab="png">PNG素材</button>
+    </div>
+    <div class="gallery-grid" id="galleryStickmen"></div>
+    <div class="gallery-grid hidden" id="galleryManpu"></div>
+    <div class="gallery-grid hidden" id="galleryPng"></div>
+  </aside>
+
+  <div class="editor">
+    <div class="strip-tools">
+      <label for="stripSelect">編集枠</label>
+      <select id="stripSelect"></select>
+      <button type="button" id="btnAddStrip" title="1枠目の4コマを複製して右端に追加">＋ 4コマ枠を追加</button>
+      <button type="button" id="btnRemoveStrip" title="追加した編集枠を削除" disabled>この枠を削除</button>
+    </div>
+    <div id="pngDownloads" class="strip-tools" aria-live="polite"></div>
+    <div class="stage-wrap">
+      <div id="stage"></div>
+    </div>
+    <template id="panelTemplate">
+      <div class="panel">
+        <button type="button" class="panel-label"></button>
+        <button type="button" class="panel-clone-btn" title="1つ上のコマをこのコマにクローン">↑ クローン</button>
+      </div>
+    </template>
+  </div>
+
+  <aside class="props" id="props">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #e2e8f0;">
+      <h2 style="margin:0;padding:0;border:none;">プロパティ</h2>
+      <button type="button" class="btn-caption" id="btnSideEditCaption" title="アクティブなコマのキャプション編集を表示">キャプション編集</button>
+    </div>
+    <div id="propsContent">
+      <div class="empty-state">コマまたはオブジェクトを選択してください</div>
+    </div>
+    <div class="save-panel panel-save-panel">
+      <h3>保存したコマ（コマ単位でクローン）</h3>
+      <div class="panel-save-controls">
+        <input type="text" id="panelSaveName" placeholder="コマ名（省略可）" maxlength="30">
+        <button type="button" id="btnSavePanel" title="選択中のコマを保存">このコマを保存</button>
+      </div>
+      <div class="save-list" id="panelSaveList"><div class="save-empty">まだありません</div></div>
+    </div>
+    <div class="save-panel">
+      <h3>保存一覧（クリックで読込）</h3>
+      <div class="save-list" id="saveList"><div class="save-empty">まだありません</div></div>
+    </div>
+    <p class="hint">
+      ・「4コマ枠を追加」で1枠目を右端に複製<br>
+      ・セーブとJSONは全枠をまとめて保存、PNGは1枠ずつ出力<br>
+      ・komawariへの取り込みは初期尺が合計60秒まで（1コマ最低3秒）<br>
+      ・タブで「棒人間」「漫符」を切り替え<br>
+      ・クリックで選択中のコマに追加<br>
+      ・「PNG素材」の画像をクリックして選択中のコマに追加<br>
+      ・「画像取り込み」または Ctrl+V で画像を貼り付け<br>
+      ・「3D取り込み」または GLB ファイルをドロップで 3D モデルを配置<br>
+      ・3Dモデルはドラッグで向き変更、ホイールで拡大縮小、Shift+ドラッグで位置移動が可能<br>
+      ・棒人間 / 漫符 / 画像 / 吹き出しをドラッグで移動・拡大縮小<br>
+      ・重なり順: 3Dモデル → 棒人間 → 画像 → 漫符 → 吹き出し<br>
+      ・吹き出しは右下でリサイズ、青丸でしっぽを上下左右に移動<br>
+      ・コマ選択時に上下キャプション（太字）を編集可能<br>
+      ・「このコマを保存」で1コマ単位で保存し、一覧から任意のコマにクローン可能<br>
+      ・「文字列JSON書き出し」で吹き出し・キャプションをJSON出力
+    </p>
+  </aside>
+</div>
+
+<script src="./js/constants.js"></script>
+<script src="./js/utils.js"></script>
+<script src="./js/state.js?v=strips-1"></script>
+<script src="./js/model3d.js?v=strips-1"></script>
+<script src="./js/interactions.js"></script>
+<script src="./js/render.js?v=strips-1"></script>
+<script src="./js/props.js?v=strips-1"></script>
+<script src="./png-list.js"></script>
+<script src="./js/gallery.js?v=png-1"></script>
+<script src="./js/storage.js?v=strips-1"></script>
+<script src="./js/export.js?v=parts-2-strips-1"></script>
+<script src="./js/main.js?v=strips-1"></script>
+</body>
+</html>
